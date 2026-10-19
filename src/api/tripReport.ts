@@ -62,7 +62,7 @@ export async function data_statistics(dateStr?: string) {
             FROM first_position p
             WHERE NOT EXISTS (SELECT 1 FROM activities a WHERE a.start_date <= p.date)
         ), activity_extents AS (
-            SELECT *, MAX(COALESCE(end_date, 'infinity'::timestamp)) OVER (
+            SELECT *, MAX(end_date) OVER (
                 ORDER BY start_date, kind, id
                 ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING
             ) AS previous_end
@@ -72,8 +72,8 @@ export async function data_statistics(dateStr?: string) {
                 LEAD(start_date) OVER activity_order AS next_activity_at,
                 LEAD(start_range) OVER activity_order AS next_activity_range
             FROM activity_extents
-            -- 嵌套活动的结束点不是停车起点。
-            WHERE previous_end IS NULL OR COALESCE(end_date, 'infinity'::timestamp) > previous_end
+            -- 未结束活动仅截断前段停车，不遮蔽后续活动；已结束的嵌套活动仍排除。
+            WHERE end_date IS NULL OR previous_end IS NULL OR end_date > previous_end
             WINDOW activity_order AS (ORDER BY start_date, kind, id)
         ), parking_intervals AS (
             SELECT * FROM activity_timeline

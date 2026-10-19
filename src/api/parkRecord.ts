@@ -33,7 +33,7 @@ export async function park_records(offset = 0, limit = 20): Promise<Map<string, 
             FROM first_position p
             WHERE NOT EXISTS (SELECT 1 FROM activities a WHERE a.start_date <= p.date)
         ), activity_extents AS (
-            SELECT *, MAX(COALESCE(end_date, 'infinity'::timestamp)) OVER (
+            SELECT *, MAX(end_date) OVER (
                 ORDER BY start_date, kind, id
                 ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING
             ) AS previous_end
@@ -45,7 +45,8 @@ export async function park_records(offset = 0, limit = 20): Promise<Map<string, 
                 LEAD(start_range) OVER activity_order AS next_activity_range,
                 LEAD(start_battery) OVER activity_order AS next_activity_battery
             FROM activity_extents
-            WHERE previous_end IS NULL OR COALESCE(end_date, 'infinity'::timestamp) > previous_end
+            -- 未结束活动仅截断前段停车，不遮蔽后续活动；已结束的嵌套活动仍排除。
+            WHERE end_date IS NULL OR previous_end IS NULL OR end_date > previous_end
             WINDOW activity_order AS (ORDER BY start_date, kind, id)
         ), parking_samples AS (
             SELECT t.id, t.start_date, t.start_range, t.start_battery, t.address_id, t.geofence_id,
